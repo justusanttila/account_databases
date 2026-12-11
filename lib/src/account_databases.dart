@@ -156,6 +156,10 @@ class AccountDatabases {
   /// The accounts with a database on this device.
   Iterable<String> get accounts => _registry.accounts.keys;
 
+  /// What [accountId] was called when it last signed in here (its email),
+  /// for a question about it once it can't sign in any more.
+  String? labelOf(String accountId) => _registry.accounts[accountId]?.label;
+
   /// The decision waiting for the user, if any: a deleted account first,
   /// as its data stays shut until then.
   AccountDatabaseQuestion? get question {
@@ -202,23 +206,28 @@ class AccountDatabases {
         await _save();
       });
 
-  /// Opens the first database: [signedIn]'s, or the unsigned one.
-  Future<void> start(String? signedIn) => _serial(() async {
+  /// Opens the first database: [signedIn]'s, or the unsigned one. [label]
+  /// is what to call the account (see [labelOf]).
+  Future<void> start(String? signedIn, {String? label}) => _serial(() async {
     if (_current != null) return;
     final slot = signedIn == null
         ? DatabaseSlot.unsigned
         : DatabaseSlot.account(signedIn);
-    await _open(slot);
+    await _open(slot, label: label);
     if (signedIn != null) await _considerMerge(signedIn);
     _changed();
   });
 
   /// [accountId] signed in: its database opens, made empty when new.
-  Future<void> signedIn(String accountId) => _serial(() async {
+  /// [label] is what to call the account (see [labelOf]).
+  Future<void> signedIn(String accountId, {String? label}) => _serial(() async {
     final slot = DatabaseSlot.account(accountId);
     if (_current != slot) {
       _askMerge = null;
-      await _switch(slot);
+      await _switch(slot, label: label);
+    } else if (label != null && labelOf(accountId) != label) {
+      _registry.accounts[accountId]!.label = label;
+      await _save();
     }
     await _considerMerge(accountId);
     _changed();
@@ -389,22 +398,24 @@ class AccountDatabases {
     }
   }
 
-  Future<void> _switch(DatabaseSlot slot) async {
+  Future<void> _switch(DatabaseSlot slot, {String? label}) async {
     if (_current != null) {
       await hooks.close();
       _current = null;
     }
-    await _open(slot);
+    await _open(slot, label: label);
   }
 
-  Future<void> _open(DatabaseSlot slot) async {
+  Future<void> _open(DatabaseSlot slot, {String? label}) async {
     final folder = folderOf(slot);
     await folder.create(recursive: true);
     if (slot.accountId case final id?) {
       final known = _registry.accounts[id];
-      if (known == null || known.deleted) {
+      if (known == null ||
+          known.deleted ||
+          (label != null && known.label != label)) {
         // Signed in, so not deleted after all.
-        _registry.accounts[id] = _Account();
+        _registry.accounts[id] = _Account(label: label ?? known?.label);
         await _save();
       }
     }
@@ -452,7 +463,9 @@ class AccountDatabases {
 }
 
 class _Account {
-  _Account({this.deleted = false});
+  _Account({this.deleted = false, this.label});
+
+  String? label;
 
   /// Found deleted, waiting for [AccountDeletedQuestion]'s answer.
   bool deleted;
@@ -462,7 +475,7 @@ class _Registry {
   _Registry({required this.fresh, required this.openToMerge});
 
   /// Version 1: `{"version": 1, "unsignedOpenToMerge": bool,
-  /// "accounts": {id: {"deleted": bool}}}`. A newer version is read for
+  /// "accounts": {id: {"deleted": bool, "label": string?}}}`. A newer version is read for
   /// what this one knows.
   static const version = 1;
 
@@ -482,6 +495,7 @@ class _Registry {
       final account = value as Map<String, Object?>? ?? const {};
       registry.accounts[key] = _Account(
         deleted: account['deleted'] as bool? ?? false,
+        label: account['label'] as String?,
       );
     }
     return registry;
@@ -497,7 +511,7 @@ class _Registry {
         'unsignedOpenToMerge': openToMerge,
         'accounts': {
           for (final MapEntry(:key, :value) in accounts.entries)
-            key: {'deleted': value.deleted},
+            key: {'deleted': value.deleted, 'label': ?value.label},
         },
       }),
       flush: true,

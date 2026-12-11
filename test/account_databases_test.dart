@@ -217,7 +217,7 @@ void main() {
 
     setUp(() async {
       databases = await load();
-      await databases.start('alice');
+      await databases.start('alice', label: 'alice@example.com');
       app.add('alice story');
       await databases.signedOut();
     });
@@ -230,12 +230,13 @@ void main() {
       expect(app.items, isEmpty);
     });
 
-    test('the question survives a restart', () async {
+    test('the question survives a restart, with the account\'s name', () async {
       await databases.checkDeletedAccounts((id) async => true);
       await app.close();
       final again = await load();
       await again.start(null);
       expect(again.question, const AccountDeletedQuestion('alice'));
+      expect(again.labelOf('alice'), 'alice@example.com');
     });
 
     test('move to unsigned keeps its data', () async {
