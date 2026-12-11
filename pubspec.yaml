@@ -1,0 +1,18 @@
+name: account_databases
+description: >-
+  One local database per signed-in account, and one for data made signed
+  out: which is open, switching between them, and the questions a sign-in,
+  a sign-out or a deleted account raises. Shared by Anttila.dev apps.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  path: ^1.9.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  sqlite3: ^3.0.0
+  test: ^1.25.0
