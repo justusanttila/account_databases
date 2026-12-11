@@ -419,8 +419,14 @@ class AccountDatabases {
         await _save();
       }
     }
-    await hooks.open(slot, folder);
+    // Current before the app hears of it, as what it rebuilds may ask.
     _current = slot;
+    try {
+      await hooks.open(slot, folder);
+    } on Object {
+      _current = null;
+      rethrow;
+    }
   }
 
   Future<void> _deleteFolder(Directory folder) async {
