@@ -52,8 +52,9 @@ class FakeApp implements AccountDatabaseHooks {
     expect(merge.intoFolder.path, openFolder!.path);
     merges.add(merge);
     final incoming = read(merge.fromFolder);
-    dbIn(openFolder!)
-        .writeAsStringSync(jsonEncode({...items, ...incoming}.toList()));
+    dbIn(
+      openFolder!,
+    ).writeAsStringSync(jsonEncode({...items, ...incoming}.toList()));
   }
 }
 
