@@ -279,6 +279,56 @@ void main() {
     });
   });
 
+  group('an account cleared from this device', () {
+    late AccountDatabases databases;
+
+    setUp(() async {
+      databases = await load();
+      await databases.start('alice', label: 'alice@example.com');
+      app.add('alice story');
+      final pictures = Directory(p.join(app.openFolder!.path, 'pictures'))
+        ..createSync();
+      File(p.join(pictures.path, 'cover.png')).writeAsStringSync('png');
+      await databases.signedOut();
+      app.add('unsigned story');
+      await databases.keepUnsignedSeparate();
+      await databases.signedIn('alice');
+    });
+
+    test('opens the unsigned data and starts the account empty', () async {
+      await databases.clearAccount('alice');
+      expect(databases.current, DatabaseSlot.unsigned);
+      expect(app.items, ['unsigned story']);
+      expect(databases.accounts, isEmpty);
+      await databases.signedIn('alice');
+      expect(app.items, isEmpty);
+      expect(databases.question, isNull);
+    });
+
+    test('keeps the folders asked for, and the account with them', () async {
+      await databases.clearAccount('alice', keep: ['pictures']);
+      final folder = databases.folderOf(DatabaseSlot.account('alice'));
+      expect(FakeApp.dbIn(folder).existsSync(), isFalse);
+      expect(
+        File(p.join(folder.path, 'pictures', 'cover.png')).existsSync(),
+        isTrue,
+      );
+      expect(databases.labelOf('alice'), 'alice@example.com');
+      await databases.signedIn('alice');
+      expect(app.items, isEmpty);
+    });
+
+    test('leaves other accounts as they are', () async {
+      await databases.signedIn('bob');
+      app.add('bob story');
+      await databases.clearAccount('alice');
+      expect(databases.current, DatabaseSlot.account('bob'));
+      expect(app.items, ['bob story']);
+      await databases.signedIn('alice');
+      expect(app.items, isEmpty);
+    });
+  });
+
   group('older data', () {
     late Directory legacy;
 

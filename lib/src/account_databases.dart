@@ -325,6 +325,28 @@ class AccountDatabases {
     _changed();
   });
 
+  /// Deletes [accountId]'s database from this device, with its folders
+  /// except those named in [keep] (automatic backups, say), and nowhere
+  /// else: the account's next sign-in here starts from an empty database,
+  /// which its sync fills again as on a new device. The unsigned database
+  /// opens if the account's was open. With nothing kept, the account is
+  /// forgotten here as by [deleteFromDevice].
+  Future<void> clearAccount(
+    String accountId, {
+    Iterable<String> keep = const [],
+  }) => _serial(() async {
+    final slot = DatabaseSlot.account(accountId);
+    if (_current == slot) await _switch(DatabaseSlot.unsigned);
+    final folder = folderOf(slot);
+    await layout.delete(folder, keep: keep);
+    if (!await layout.isPresent(folder)) {
+      await _deleteFolder(folder);
+      _registry.accounts.remove(accountId);
+      await _save();
+    }
+    _changed();
+  });
+
   /// Copies the open database, with its files outside it, to [to]: an
   /// export of what the user sees now. The database closes for the copy and
   /// opens again.
