@@ -104,8 +104,12 @@ class DatabaseLayout {
     }
   }
 
-  /// Deletes everything of this layout from [folder]; nothing else in it.
-  Future<void> delete(Directory folder) async {
+  /// Deletes everything of this layout from [folder], except the folders
+  /// named in [keep]; nothing else in it.
+  Future<void> delete(
+    Directory folder, {
+    Iterable<String> keep = const [],
+  }) async {
     for (final name in files) {
       for (final suffix in ['', ...companions]) {
         final file = File(p.join(folder.path, '$name$suffix'));
@@ -113,6 +117,7 @@ class DatabaseLayout {
       }
     }
     for (final name in folders) {
+      if (keep.contains(name)) continue;
       final dir = Directory(p.join(folder.path, name));
       if (await dir.exists()) await dir.delete(recursive: true);
     }
