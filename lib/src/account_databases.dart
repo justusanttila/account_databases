@@ -179,18 +179,23 @@ class AccountDatabases {
 
   /// Moves the app's data from [from], where a build before per-account
   /// databases kept it, into [into]'s folder: unsigned, or the account the
-  /// device synced with. Nothing moves when [into] has a database already.
-  /// Call it before [start].
+  /// device synced with. Nothing moves when [into] has a database already,
+  /// unless a move cut short put it there ([isFresh]): what it left behind
+  /// follows. Call it before [start].
   Future<void> adoptLegacy(
     Directory from, {
     DatabaseSlot into = DatabaseSlot.unsigned,
   }) => _serial(() async {
     _requireStopped();
     final folder = folderOf(into);
-    if (await layout.hasDatabase(folder) || !await layout.isPresent(from)) {
+    if (!await layout.isPresent(from)) return;
+    if (!await layout.hasDatabase(folder)) {
+      await layout.move(from, folder);
+    } else if (isFresh) {
+      await layout.moveRest(from, folder);
+    } else {
       return;
     }
-    await layout.move(from, folder);
     if (!into.isUnsigned) _registry.accounts[into.accountId!] = _Account();
     await _save();
   });
@@ -365,7 +370,7 @@ class AccountDatabases {
     final slot = DatabaseSlot.account(accountId);
     final signedOut = _current == null || _current == slot;
     if (_current == slot) await _switch(DatabaseSlot.unsigned);
-    if (await layout.hasDatabase(folderOf(slot))) {
+    if (await layout.isPresent(folderOf(slot))) {
       if (_current == DatabaseSlot.unsigned) {
         await _mergeInto(slot, DatabaseSlot.unsigned);
       } else {

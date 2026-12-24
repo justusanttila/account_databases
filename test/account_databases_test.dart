@@ -203,6 +203,26 @@ void main() {
     );
   });
 
+  test(
+    'pictures kept from a cleared account move when it is deleted',
+    () async {
+      final databases = await load();
+      await databases.start('alice');
+      final pictures = Directory(p.join(app.openFolder!.path, 'pictures'))
+        ..createSync();
+      File(p.join(pictures.path, 'cover.png')).writeAsStringSync('png');
+      await databases.clearAccount('alice', keep: ['pictures']);
+      await databases.accountDeletedHere('alice');
+      expect(databases.accounts, isEmpty);
+      expect(
+        File(
+          p.join(app.openFolder!.path, 'pictures', 'cover.png'),
+        ).existsSync(),
+        isTrue,
+      );
+    },
+  );
+
   test('after the sign-out a deletion brings, it still moves', () async {
     final databases = await load();
     await databases.start('alice');
@@ -363,6 +383,50 @@ void main() {
       expect(app.items, ['old']);
       expect(databases.question, isNull);
       expect(databases.accounts, ['alice']);
+    });
+
+    test('a move cut short goes on at the next start', () async {
+      const both = DatabaseLayout(
+        files: ['app.db', 'edits.db'],
+        folders: ['pictures'],
+      );
+      Future<AccountDatabases> load() =>
+          AccountDatabases.load(root: root, layout: both, hooks: app);
+      File(p.join(legacy.path, 'edits.db')).writeAsStringSync('edits');
+      Directory(p.join(legacy.path, 'pictures')).createSync();
+      File(
+        p.join(legacy.path, 'pictures', 'cover.png'),
+      ).writeAsStringSync('png');
+      final folder = (await load()).folderOf(DatabaseSlot.unsigned);
+      // The app ended once the first database was there.
+      folder.createSync(recursive: true);
+      File(p.join(legacy.path, 'app.db-wal')).deleteSync();
+      File(
+        p.join(legacy.path, 'app.db'),
+      ).renameSync(p.join(folder.path, 'app.db'));
+
+      final databases = await load();
+      await databases.adoptLegacy(legacy);
+      await databases.start(null);
+      expect(app.items, ['old']);
+      expect(File(p.join(folder.path, 'edits.db')).readAsStringSync(), 'edits');
+      expect(
+        File(p.join(folder.path, 'pictures', 'cover.png')).existsSync(),
+        isTrue,
+      );
+    });
+
+    test('nothing moves over a database the device already had', () async {
+      final first = await load();
+      await first.start(null);
+      app.add('new');
+      await app.close();
+      final databases = await load();
+      await databases.adoptLegacy(legacy);
+      await databases.start(null);
+      // The first start wrote no registry: nothing but the open database.
+      expect(app.items, ['new']);
+      expect(File(p.join(legacy.path, 'app.db')).existsSync(), isTrue);
     });
 
     test('can be split by copying', () async {
