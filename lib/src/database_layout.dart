@@ -43,9 +43,11 @@ class DatabaseLayout {
 
   /// Moves everything of this layout from [from] to [to]. The companions go
   /// before their database, so it never arrives without the journal it may
-  /// still need.
+  /// still need, and the folders before both, so a move cut short leaves a
+  /// database behind to show that it isn't done.
   Future<void> move(Directory from, Directory to) async {
     await to.create(recursive: true);
+    await _moveFolders(from, to);
     for (final name in files) {
       for (final suffix in [...companions, '']) {
         final file = File(p.join(from.path, '$name$suffix'));
@@ -54,6 +56,19 @@ class DatabaseLayout {
         }
       }
     }
+  }
+
+  /// Goes on with a [move] cut short: moves the databases [to] doesn't have
+  /// yet, and the files of the folders it lacks.
+  Future<void> moveRest(Directory from, Directory to) async => DatabaseLayout(
+    files: [
+      for (final name in files)
+        if (!await File(p.join(to.path, name)).exists()) name,
+    ],
+    folders: folders,
+  ).move(from, to);
+
+  Future<void> _moveFolders(Directory from, Directory to) async {
     for (final name in folders) {
       final dir = Directory(p.join(from.path, name));
       if (!await dir.exists()) continue;
@@ -80,7 +95,7 @@ class DatabaseLayout {
       for (final suffix in [...companions, '']) {
         final file = File(p.join(from.path, '$name$suffix'));
         if (await file.exists()) {
-          await file.copy(p.join(to.path, '$name$suffix'));
+          await _copyFile(file, p.join(to.path, '$name$suffix'));
         }
       }
     }
@@ -129,9 +144,16 @@ class DatabaseLayout {
     } on FileSystemException {
       // rename can't cross volumes; a copy that completes is kept before
       // the original goes.
-      await file.copy(path);
+      await _copyFile(file, path);
       await file.delete();
     }
+  }
+
+  /// Copies [file] to [path] under another name first, so a copy cut short
+  /// is never taken for the whole file.
+  static Future<void> _copyFile(File file, String path) async {
+    final part = await file.copy('$path.part');
+    await part.rename(path);
   }
 
   static Future<void> _copyMissing(Directory from, Directory to) async {
@@ -139,7 +161,7 @@ class DatabaseLayout {
     await for (final entity in from.list(followLinks: false)) {
       final target = p.join(to.path, p.basename(entity.path));
       if (entity is File) {
-        if (!await File(target).exists()) await entity.copy(target);
+        if (!await File(target).exists()) await _copyFile(entity, target);
       } else if (entity is Directory) {
         await _copyMissing(entity, Directory(target));
       }
