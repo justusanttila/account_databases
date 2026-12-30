@@ -72,3 +72,7 @@ databases through `AccountDatabaseHooks`, and keeps the dialogs' wording
 ## Checks
 
 `dart analyze`, `dart format lib test`, `dart test`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
